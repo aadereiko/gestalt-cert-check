@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Счётчик сертификации</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one quiet column — link field, two numbers, one list of what's missing, done items folded away. */
+:root {
+  --bg: #fbfbfa;
+  --ink: #18201f;
+  --muted: #7a8584;
+  --faint: #e7ebea;
+  --accent: #237a72;
+  --warn: #b0700f;
+  --bad: #b8443c;
+  --f-body: "Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #111615; --ink: #e6ecea; --muted: #8a9796; --faint: #253030; --accent: #6cc4b9; --warn: #e3ac55; --bad: #ee8a80; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #111615; --ink: #e6ecea; --muted: #8a9796; --faint: #253030; --accent: #6cc4b9; --warn: #e3ac55; --bad: #ee8a80; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--f-body); padding-inline: 16px; padding-block: max(40px, env(safe-area-inset-top)) 80px; -webkit-font-smoothing: antialiased; }
+main { max-width: 640px; margin: 0 auto; display: grid; gap: 44px; }
+h1 { font-size: 15px; font-weight: 600; margin: 0; }
+h2 { font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.top { display: grid; gap: 14px; }
+.link { display: flex; gap: 8px; border-bottom: 1px solid var(--ink); }
+.link input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 10px 0; font-size: 16px; outline: none; }
+.link input::placeholder { color: var(--muted); }
+.link button { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0 2px; cursor: pointer; white-space: nowrap; }
+.link button:disabled { color: var(--muted); cursor: default; }
+.status { font-size: 13.5px; min-height: 1.5em; color: var(--muted); }
+.status.err { color: var(--bad); }
+.manual summary { font-size: 13.5px; color: var(--muted); cursor: pointer; list-style: none; width: fit-content; }
+.manual summary::-webkit-details-marker { display: none; }
+.manual summary:hover { color: var(--ink); }
+.manual[open] summary { margin-bottom: 10px; }
+.manual textarea { width: 100%; min-height: 110px; padding: 10px; border: 1px solid var(--faint); border-radius: 6px; background: transparent; font: 12.5px/1.4 var(--f-mono); resize: vertical; }
+.manual .row-actions { display: flex; gap: 16px; margin-top: 8px; font-size: 13.5px; }
+.textbtn { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font-weight: 500; }
+
+.who { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.who .name { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.tag { font-size: 12px; color: var(--warn); }
+
+.score { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.metric { display: grid; gap: 10px; min-width: 0; }
+.metric .big { font: 400 clamp(44px, 12vw, 64px)/1 var(--f-mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.metric .big small { font-size: .45em; color: var(--muted); letter-spacing: 0; }
+.track { position: relative; height: 3px; background: var(--faint); }
+.track .fill { position: absolute; inset: 0 auto 0 0; background: var(--ink); }
+.track .tick { position: absolute; top: -5px; bottom: -5px; width: 1px; background: var(--muted); }
+.metric .note { font-size: 13px; color: var(--muted); }
+.metric .note b { font-weight: 500; color: var(--ink); }
+.metric.pass .fill { background: var(--accent); }
+.verdict { font-size: 15px; }
+.settings { display: flex; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.settings label { display: inline-flex; gap: 6px; align-items: baseline; }
+.settings input { border: 0; border-bottom: 1px solid var(--faint); background: transparent; padding: 0 2px; color: var(--ink); }
+.settings input[type="number"] { width: 3.2em; text-align: right; }
+
+.block { display: grid; gap: 4px; }
+.block-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 8px; }
+.item { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 12px 0; border-top: 1px solid var(--faint); align-items: start; }
+.item .title { min-width: 0; }
+.item .meta { font-size: 12.5px; color: var(--muted); }
+.item .meta .bad { color: var(--bad); }
+.item .meta .warn { color: var(--warn); }
+.item .side { display: grid; justify-items: end; gap: 2px; }
+.item .h { font-family: var(--f-mono); font-variant-numeric: tabular-nums; font-size: 14px; }
+.item select { border: 0; background: none; color: var(--muted); font-size: 12px; padding: 0; cursor: pointer; text-align: right; }
+.item select:hover { color: var(--ink); }
+.item input[type="number"] { width: 4.5em; border: 0; border-bottom: 1px solid var(--faint); background: transparent; font-size: 12px; text-align: right; }
+.sub { font-size: 12px; color: var(--muted); letter-spacing: .04em; padding: 18px 0 2px; }
+.sub:first-of-type { padding-top: 0; }
+
+.sec { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--muted); letter-spacing: .04em; padding: 22px 0 2px; }
+.sec:first-of-type { padding-top: 0; }
+.st { font-weight: 500; }
+.st.done { color: var(--accent); }
+.st.partial, .st.upcoming { color: var(--warn); }
+.st.missed, .st.missing { color: var(--bad); }
+.st.skip { color: var(--muted); }
+.foot { font-size: 12.5px; color: var(--muted); display: grid; gap: 6px; }
+@media (max-width: 460px) { .score { gap: 18px; } }
+</style>
+</head>
+<body>
+<main>
+  <section class="top">
+    <h1>Счётчик сертификации</h1>
+    <form class="link" id="linkForm">
+      <input id="linkInput" type="url" inputmode="url" autocomplete="off" placeholder="Ссылка на вашу вкладку в таблице группы" aria-label="Ссылка на вашу вкладку">
+      <button id="linkBtn" type="submit">Посчитать</button>
+    </form>
+    <p class="status" id="status">Откройте свою личную вкладку, скопируйте адрес из браузера и вставьте сюда.</p>
+    <details class="manual" id="manual">
+      <summary>Ссылка не открывается? Вставьте вкладку вручную</summary>
+      <textarea id="pasteBox" aria-label="Содержимое вкладки" placeholder="В таблице: Cmd+A, Cmd+C, затем вставьте сюда"></textarea>
+      <div class="row-actions"><button class="textbtn" id="pasteBtn" type="button">Посчитать</button></div>
+    </details>
+  </section>
+
+  <section class="who">
+    <span class="name" id="person"></span>
+    <span class="tag" id="sampleTag"></span>
+  </section>
+
+  <section style="display:grid;gap:22px">
+    <div class="score">
+      <div class="metric" id="mH"><h2>По часам</h2><div class="big" id="hPct"></div><div class="track"><div class="fill"></div><div class="tick"></div></div><p class="note" id="hNote"></p></div>
+      <div class="metric" id="mI"><h2>По пунктам</h2><div class="big" id="iPct"></div><div class="track"><div class="fill"></div><div class="tick"></div></div><p class="note" id="iNote"></p></div>
+    </div>
+    <p class="verdict" id="verdict"></p>
+    <div class="settings">
+      <label>Порог <input id="threshold" type="number" min="1" max="100" value="75">%</label>
+      <label>Успеть к <input id="deadline" type="date"></label>
+    </div>
+  </section>
+
+  <section class="block" id="todo"></section>
+
+  <section class="block" id="all"></section>
+
+  <footer class="foot">
+    <p>Метка «был» значит, что в таблице у этого занятия есть отметка (оплата «Наличные», «Счет» или «Отработано»). Если что-то сделано, но в таблице не отмечено, поменяйте отметку справа от пункта. Если пункт не из вашей программы (например, занятие было до вашего прихода в группу), выберите «не учитывать».</p>
+    <p>Данные читаются прямо из таблицы и никуда не отправляются. Ваши отметки хранятся только в этом браузере.</p>
+  </footer>
+</main>
+
+<script>
+const SAMPLE_TSV = [
+"№\tТема\tКол-во часов\tДата\tТренер\tПример участника",
+"ПРОФЕССИОНАЛЬНЫЙ ТРЕНИНГ\t\t\t\t\t",
+"1\tИстория возникновения и научные основания гештальт-терапии\t20\t26.05-28.05.2023\tЛасая/Норик\t",
+"2\tТеория контакта в гештальт-терапии\t20\t07.07-09.07.2023\tЛасая/Норик\t",
+"3\tИнтегративный характер гештальт-терапии\t20\t06.10-08.10.2023\tЛасая/Норик\t",
+"4\tТерапия как творческий процесс. Арт-терапевтические методы в гештальт-терапии\t20\t08.12-10.12.2023\tНорик\t",
+"5\tСтратегия и тактика терапевтической работы. Этические и эстетические принципы психотерапии\t20\t02.02-04.02.2024\tЛасая\tНаличные",
+"6\tФеномены тела в гештальт-терапии\t20\t22.03-24.03.2024\tГорелик\tНаличные",
+"7\tКлиническое применение гештальт-терапии. Диагноз в гештальт-терапии. Характеристики невротического опыта\t20\t21.06-23.06.2024\tЛасая\tСчет",
+"8\tГештальт-терапия психосоматических расстройств\t20\t10.01-11.01.2025\tЛасая\tНе было",
+"9\tПсихология и гештальт-терапия зависимого поведения\t20\t18.10-20.10.2024\tГорелик\tСчет",
+"10\tТревожные и депрессивные расстройства\t20\t13.06-15.06.2025\tЛасая\tСчет",
+"11\tТерапевтические отношения. Этические аспекты терапевтической любви и агрессии\t20\t28.03-30.03.2025\tАртеменкова\tСчет",
+"12\tДиалогическая основа терапевтических отношений в гештальт-терапии\t20\t23.01-25.01.2026\tЛасая\tНаличные",
+"13\tГештальт-терапия с детьми и семьями\t20\t10.04-12.04.2026\tФурманова\tНаличные",
+"14\tГрупповая психотерапия. Особенности гештальт-подхода\t20\t29.08-31.08.2025\tЛасая\tНаличные",
+"15\tИнтервенции в гештальт-терапии. Супервидение в индивидуальной и групповой гештальт-терапии\t20\t12.06-14.06.2026\tЛасая\tНаличные",
+"\tИтого\t300\t\t\t",
+"\tКнижный клуб\t80\t\t\t",
+"\tКонференция\t20\t21.03-23.03.2025\t\tСчет",
+"\tКонференция\t20\t06.02-08.02.2026\t\tСчет (мастерская)",
+"\tИнтенсив\t\t12.07-19.07.2025\t\tСчет",
+"\tИнтенсив\t\t11.07-19.07.2026\t\tСчет",
+"\tСпециализация\t1\t\t\tGPO",
+"ИТОГО\t\t600\t\t\t",
+"СУПЕРВИДЕНИЕ\t\t\t\t\t",
+"1\tСупервизорская группа\t8\t27.04.2024\tНорик\tСчет",
+"2\tСупервизорская группа\t8\t28.09-29.09.2024\tАртеменкова\tНаличные",
+"3\tСупервизорская группа\t8\t30.11-01.12.2024\tГорелик\tНаличные",
+"4\tСупервизорская группа\t8\t10.05-11.05.2025\tАртеменкова\tСчет",
+"5\tСупервизорская группа\t8\t20.09-21.09.2025\tАртеменкова\tНаличные",
+"6\tСупервизорская группа\t8\t18.10-19.10.2025\tАртеменкова\tНаличные (отработано 28.06)",
+"7\tСупервизорская группа\t8\t28.02-01.03.2026\tАртеменкова\tСчет (отработано 25.04)",
+"8\tСупервизорская группа\t8\t25.04-26.04.2026\tАртеменкова\tСчет",
+"9\tСупервизорская группа\t8\t27.06-28.06.2026\tАртеменкова\tНаличные",
+"10\tСупервизорская группа\t9\t12.09-13.09.2026\tАртеменкова\tОтработано 27.06",
+"11\tСупервизорская группа\t9\t31.10-01.11.2026\tАртеменкова\tСчет",
+"\tИтого\t90\t\t\t",
+"\tСертификационная/экзаменационная супервизия\t20\t11.12-13.12.2026\t\t",
+"\tПредэкзаменационная супервизорская группа\t20\t16.10-18.10.2026\t\t",
+"\tИндивидуальная супервизия на интенсиве\t10\t\t\t",
+"\tИндивидуальная супервизия с рекомендованным супервизором\t10\t\t\t",
+"ИТОГО\t\t150\t\t\t",
+"ИНДИВИДУАЛЬНАЯ ТЕРАПИЯ\t\t\t\t\t",
+"1\tТерапевтическая группа\t12\t25.08-26.08.2023\tНорик\t",
+"2\tТерапевтическая группа\t12\t04.11-05.11.2023\tНорик\t",
+"3\tТерапевтическая группа\t20\t30.08-01.09.2024\tАртеменкова\tСчет",
+"4\tТерапевтическая группа\t20\t07.11-09.11.2025\tФурманова\tНаличные",
+"\tИтого\t64\t\t\t",
+"\tЛичная терапия у рекомендованного терапевта\t50\t\t\t",
+"\tРабота в тройках\t120\t\t\t",
+"\tТерапевтическая группа на интенсиве\t16\t\t\t9 часов",
+"ИТОГО\t\t250\t\t\t",
+"ПИСЬМЕННЫЕ РАБОТЫ\t\t\t\t\t",
+"\tЭссе \"Что для меня гештальт-терапия\"\t\t\t\tПрислано",
+"\tРеферат на тему\t\t\t\tСдан",
+"\tАвтобиография\t\t\t\tПрислано",
+"\tОписание 1 сессии (1 клиент)\t\t\t\tСдан",
+"\tОписание 1 сессии (2 клиент)\t\t\t\tСдан",
+"\tОписание работы с клиентом на протяжении 10 встреч (1 клиент)\t\t\t\t"
+].join("\n");
+
+
+const SAMPLE_OVERRIDES = {
+  "ИНДИВИДУАЛЬНАЯ ТЕРАПИЯ|Личная терапия у рекомендованного терапевта|": { state: "done" },
+  "ИНДИВИДУАЛЬНАЯ ТЕРАПИЯ|Работа в тройках|": { state: "done" },
+  "ПРОФЕССИОНАЛЬНЫЙ ТРЕНИНГ|Книжный клуб|": { state: "done" },
+  "СУПЕРВИДЕНИЕ|Индивидуальная супервизия на интенсиве|": { state: "partial", hours: 4 },
+  "СУПЕРВИДЕНИЕ|Предэкзаменационная супервизорская группа|16.10-18.10.2026": { state: "done" }
+};
+
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+
+function parseDelimited(text) {
+  const delim = text.includes("\t") ? "\t" : ",";
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"' && f === "") q = true;
+    else if (c === delim) { row.push(f); f = ""; }
+    else if (c === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
+    else if (c !== "\r") f += c;
+  }
+  row.push(f); rows.push(row);
+  return rows.map(r => r.map(c => c.replace(/\s+/g, " ").trim()));
+}
+
+function parseDate(s, which) {
+  const full = [...s.matchAll(/(\d{1,2})\.(\d{1,2})\.(\d{4})/g)];
+  if (!full.length) return null;
+  const last = full[full.length - 1];
+  if (which === "end") return new Date(+last[3], +last[2] - 1, +last[1]);
+  const m = s.match(/(\d{1,2})\.(\d{1,2})/);
+  return new Date(+last[3], +m[2] - 1, +m[1]);
+}
+
+function parseSheet(text) {
+  const rows = parseDelimited(text);
+  const hi = rows.findIndex(r => r.some(c => /^тема$/i.test(c)));
+  if (hi < 0) throw new Error("В этой вкладке нет столбца «Тема». Похоже, это общая вкладка. Откройте свою личную вкладку и скопируйте ссылку уже с неё.");
+  const head = rows[hi];
+  const col = re => head.findIndex(c => re.test(c));
+  const nameC = col(/^тема$/i), hoursC = col(/^кол-?во/i), dateC = col(/^дата$/i), trainerC = col(/^тренер$/i);
+  const lastKnown = Math.max(nameC, hoursC, dateC, trainerC);
+  let statusC = -1;
+  for (let i = head.length - 1; i > lastKnown; i--) if (head[i]) { statusC = i; break; }
+  if (statusC < 0) statusC = lastKnown + 1;
+  const person = (head[statusC] || "Без имени").replace(/^\d+\.\s*/, "");
+  const items = []; let section = "Без раздела";
+  for (const r of rows.slice(hi + 1)) {
+    const name = r[nameC] || "";
+    const first = r.find(c => c) || "";
+    if (!name) {
+      if (first && /^[А-ЯЁA-Z\s\-]+$/.test(first) && !/^итого$/i.test(first)) section = first;
+      continue;
+    }
+    if (/^итого$/i.test(name)) continue;
+    const hours = parseFloat((r[hoursC] || "").replace(",", "."));
+    const dateStr = r[dateC] || "";
+    items.push({
+      key: section + "|" + name + "|" + dateStr, section, name,
+      hours: isFinite(hours) ? hours : null,
+      dateStr, start: parseDate(dateStr, "start"), end: parseDate(dateStr, "end"),
+      status: r[statusC] || ""
+    });
+  }
+  if (!items.length) throw new Error("Вкладка найдена, но в ней нет ни одного пункта.");
+  return { person, items };
+}
+
+const TODAY = new Date(); TODAY.setHours(0, 0, 0, 0);
+
+function evaluate(item, ov) {
+  const h = item.hours || 0;
+  if (ov && ov.state === "skip") return { state: "skip", got: 0, frac: 0 };
+  if (ov && ov.state === "done") return { state: "done", got: h, frac: 1 };
+  if (ov && ov.state === "partial") {
+    const got = Math.min(+ov.hours || 0, h);
+    return got >= h && h > 0 ? { state: "done", got: h, frac: 1 } : { state: "partial", got, frac: h ? got / h : 0 };
+  }
+  const s = item.status;
+  if (!s) return item.end && item.end >= TODAY ? { state: "upcoming", got: 0, frac: 0 } : { state: "missing", got: 0, frac: 0 };
+  if (/не\s*был/i.test(s)) return { state: "missed", got: 0, frac: 0 };
+  const m = s.match(/(\d+(?:[.,]\d+)?)\s*час/i);
+  if (m && h) {
+    const got = Math.min(parseFloat(m[1].replace(",", ".")), h);
+    return got >= h ? { state: "done", got: h, frac: 1 } : { state: "partial", got, frac: got / h };
+  }
+  return { state: "done", got: h, frac: 1 };
+}
+
+const STATE_WORD = {
+  done: r => r.it.dateStr ? "был" : "сделано",
+  partial: r => `частично: ${fmt(r.ev.got)} из ${fmt(r.it.hours)} ч`,
+  upcoming: () => "впереди",
+  missed: () => "не был",
+  missing: () => "нет отметки",
+  skip: () => "не учитывается"
+};
+let data, overrides, settings;
+const $ = id => document.getElementById(id);
+function el(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) k === "class" ? n.className = v : n.setAttribute(k, v);
+  for (const k of kids.flat()) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return n;
+}
+const fmt = h => (Math.round(h * 10) / 10).toString().replace(".", ",");
+const fmtDate = d => d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hashKey = s => { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+
+function compute() {
+  const rows = data.items.map(it => ({ it, ev: evaluate(it, overrides[it.key]) }));
+  const c = rows.filter(r => r.ev.state !== "skip");
+  const sum = f => c.reduce((s, r) => s + f(r), 0);
+  return {
+    rows,
+    totalH: sum(r => r.it.hours || 0), gotH: sum(r => r.ev.got),
+    schedH: sum(r => r.ev.state === "upcoming" ? r.it.hours || 0 : 0),
+    totalI: c.length, gotI: sum(r => r.ev.frac)
+  };
+}
+
+function metric(id, pctId, noteId, got, total, unit) {
+  const t = settings.threshold, pct = total ? got / total * 100 : 0;
+  const m = $(id);
+  m.classList.toggle("pass", pct >= t);
+  $(pctId).replaceChildren(String(Math.floor(pct)), el("small", {}, "%"));
+  m.querySelector(".fill").style.width = Math.min(pct, 100) + "%";
+  m.querySelector(".tick").style.left = t + "%";
+  const need = t / 100 * total - got;
+  const u = unit === "h" ? " ч" : "";
+  const base = unit === "h" ? `${fmt(got)} из ${fmt(total)} ч` : `${fmt(got)} из ${total} пунктов`;
+  $(noteId).replaceChildren(base + " · ", need > 0 ? el("b", {}, `не хватает ${fmt(need)}${u || " п."}`) : `запас ${fmt(-need)}${u || " п."}`);
+  return pct;
+}
+
+function overrideControl(r) {
+  const ov = overrides[r.it.key];
+  const id = hashKey(r.it.key);
+  const sel = el("select", { id: "ov-" + id, "aria-label": "Отметка: " + r.it.name },
+    el("option", { value: "" }, "как в таблице"),
+    el("option", { value: "done" }, "сделано"),
+    r.it.hours ? el("option", { value: "partial" }, "частично…") : null,
+    el("option", { value: "skip" }, "не учитывать"));
+  sel.value = ov ? ov.state : "";
+  const hin = el("input", { type: "number", min: "0", step: "0.5", id: "ovh-" + id, "aria-label": "Сколько часов есть", placeholder: "часов" });
+  hin.value = ov && ov.state === "partial" ? ov.hours : "";
+  hin.hidden = !(ov && ov.state === "partial");
+  sel.addEventListener("change", () => {
+    if (!sel.value) delete overrides[r.it.key];
+    else overrides[r.it.key] = sel.value === "partial" ? { state: "partial", hours: +hin.value || 0 } : { state: sel.value };
+    saveOverrides(); render();
+    if (sel.value === "partial") $("ovh-" + id)?.focus();
+  });
+  hin.addEventListener("change", () => { overrides[r.it.key] = { state: "partial", hours: +hin.value || 0 }; saveOverrides(); render(); });
+  return [sel, hin];
+}
+
+function itemRow(r, metaParts, rightText) {
+  return el("div", { class: "item" },
+    el("div", { class: "title" }, el("div", {}, r.it.name), el("div", { class: "meta" }, metaParts)),
+    el("div", { class: "side" }, rightText ? el("span", { class: "h" }, rightText) : null, overrideControl(r)));
+}
+
+function render() {
+  const c = compute();
+  const t = settings.threshold;
+  const hp = metric("mH", "hPct", "hNote", c.gotH, c.totalH, "h");
+  const ip = metric("mI", "iPct", "iNote", c.gotI, c.totalI, "i");
+  $("person").textContent = data.person;
+  $("sampleTag").textContent = data.sample ? "пример — вставьте свою ссылку" : "";
+
+  const needH = t / 100 * c.totalH - c.gotH;
+  let v;
+  if (hp >= t && ip >= t) v = `Порог ${t}% пройден и по часам, и по пунктам.`;
+  else if (hp >= t || ip >= t) v = `Порог ${t}% пройден только ${hp >= t ? "по часам" : "по пунктам"}.`;
+  else v = `Порог ${t}% пока не пройден.`;
+  if (needH > 0 && c.schedH > 0) v += needH <= c.schedH ? " Хватит, если прийти на занятия по расписанию." : ` Занятия по расписанию дадут ${fmt(c.schedH)} ч, остальные ${fmt(needH - c.schedH)} ч нужно добрать.`;
+  $("verdict").textContent = v;
+
+  const deadline = settings.deadline ? new Date(settings.deadline + "T00:00:00") : null;
+  const weeks = deadline ? (deadline - TODAY) / (7 * 864e5) : 0;
+  const left = r => (r.it.hours || 0) - r.ev.got;
+  const open = c.rows.filter(r => !["done", "skip"].includes(r.ev.state));
+  const groups = [
+    ["По расписанию", open.filter(r => r.ev.state === "upcoming").sort((a, b) => a.it.start - b.it.start),
+      r => [r.it.dateStr], r => r.it.hours ? fmt(r.it.hours) + " ч" : ""],
+    ["Набрать часы", open.filter(r => !r.it.dateStr && r.it.hours).sort((a, b) => left(b) - left(a)),
+      r => [`есть ${fmt(r.ev.got)} из ${fmt(r.it.hours)}`, weeks > 0 ? ` · ~${fmt(left(r) / weeks)} ч в неделю до ${fmtDate(deadline)}` : ""],
+      r => "−" + fmt(left(r)) + " ч"],
+    ["Пропущено", open.filter(r => r.it.dateStr && r.ev.state !== "upcoming").sort((a, b) => a.it.start - b.it.start),
+      r => [r.it.dateStr + " · ", el("span", { class: "bad" }, r.ev.state === "missed" ? "не было" : "нет отметки")],
+      r => r.it.hours ? fmt(r.it.hours) + " ч" : ""],
+    ["Сдать", open.filter(r => !r.it.dateStr && !r.it.hours), r => [r.it.section.toLowerCase()], () => ""]
+  ];
+  const todo = $("todo");
+  const totalLeft = open.reduce((s, r) => s + left(r), 0);
+  todo.replaceChildren(el("div", { class: "block-head" }, el("h2", {}, "Чего не хватает"), el("span", { class: "mono muted" }, totalLeft ? fmt(totalLeft) + " ч" : "")));
+  if (!open.length) todo.append(el("p", { class: "muted" }, "Ничего. Вся программа закрыта."));
+  for (const [title, list, meta, right] of groups) {
+    if (!list.length) continue;
+    todo.append(el("div", { class: "sub" }, title));
+    list.forEach(r => todo.append(itemRow(r, meta(r), right(r))));
+  }
+
+  const all = $("all");
+  all.replaceChildren(el("div", { class: "block-head" }, el("h2", {}, "Все пункты"), el("span", { class: "mono muted" }, fmt(c.gotH) + " из " + fmt(c.totalH) + " ч")));
+  for (const sec of [...new Set(c.rows.map(r => r.it.section))]) {
+    const rs = c.rows.filter(r => r.it.section === sec);
+    const cnt = rs.filter(r => r.ev.state !== "skip");
+    const tot = cnt.reduce((s, r) => s + (r.it.hours || 0), 0), got = cnt.reduce((s, r) => s + r.ev.got, 0);
+    const doneN = cnt.filter(r => r.ev.state === "done").length;
+    all.append(el("div", { class: "sec" }, el("span", {}, sec.toLowerCase()), el("span", { class: "mono" }, `${doneN}/${cnt.length}` + (tot ? ` · ${fmt(got)}/${fmt(tot)} ч` : ""))));
+    rs.forEach(r => all.append(itemRow(r, [
+      el("span", { class: "st " + r.ev.state }, STATE_WORD[r.ev.state](r)),
+      [r.it.dateStr, overrides[r.it.key] ? "отмечено вручную" : r.it.status ? "в таблице: " + r.it.status : ""].filter(Boolean).map(x => " · " + x).join("")
+    ], r.it.hours ? fmt(r.it.hours) + " ч" : "")));
+  }
+}
+
+function saveOverrides() { if (!data.sample) store.set("cert:ov:" + data.person, overrides); }
+function saveState() { store.set("cert:state", { link: data.link || "", text: data.link ? "" : data.text, settings }); }
+
+function show(text, opts = {}) {
+  const parsed = parseSheet(text);
+  data = { ...parsed, text, link: opts.link || "", sample: !!opts.sample };
+  overrides = opts.sample ? structuredClone(SAMPLE_OVERRIDES) : (store.get("cert:ov:" + parsed.person) || {});
+  const ends = parsed.items.map(i => i.end).filter(Boolean);
+  const keep = store.get("cert:state")?.settings || {};
+  settings = { threshold: keep.threshold || 75, deadline: ends.length ? iso(new Date(Math.max(...ends))) : "" };
+  $("threshold").value = settings.threshold;
+  $("deadline").value = settings.deadline;
+  render();
+  if (!opts.sample) saveState();
+}
+
+function sheetUrl(link) {
+  const id = link.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  if (!id) return null;
+  const gid = link.match(/[#&?]gid=(\d+)/);
+  return `https://docs.google.com/spreadsheets/d/${id[1]}/export?format=csv&gid=${gid ? gid[1] : 0}`;
+}
+
+function setStatus(text, err) { const s = $("status"); s.textContent = text; s.classList.toggle("err", !!err); }
+
+async function loadLink(link) {
+  const url = sheetUrl(link);
+  if (!url) { setStatus("Это не похоже на ссылку на Google Таблицу. Скопируйте адрес из браузера, когда открыта ваша вкладка.", true); return; }
+  if (!/gid=\d+/.test(link)) { setStatus("В ссылке нет номера вкладки. Откройте свою личную вкладку и скопируйте адрес ещё раз: в нём должно быть «gid=».", true); return; }
+  $("linkBtn").disabled = true;
+  setStatus("Загружаю таблицу…");
+  let text;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    text = await res.text();
+    if (/^\s*<!doctype html|<html/i.test(text)) throw new Error("html");
+  } catch {
+    $("linkBtn").disabled = false;
+    $("manual").open = true;
+    setStatus("Не получилось открыть таблицу по ссылке. Обычно это значит, что доступ к ней закрыт. Вставьте вкладку вручную ниже.", true);
+    return;
+  }
+  $("linkBtn").disabled = false;
+  try { show(text, { link }); setStatus("Готово. Данные взяты из таблицы только что."); }
+  catch (e) { setStatus(e.message, true); }
+}
+
+$("linkForm").addEventListener("submit", e => { e.preventDefault(); loadLink($("linkInput").value.trim()); });
+$("pasteBtn").addEventListener("click", () => {
+  const text = $("pasteBox").value;
+  if (!text.trim()) { setStatus("Поле пустое. Скопируйте вкладку целиком и вставьте её.", true); return; }
+  try { show(text); setStatus("Готово."); $("manual").open = false; }
+  catch (e) { setStatus(e.message, true); }
+});
+$("threshold").addEventListener("change", e => {
+  settings.threshold = Math.min(100, Math.max(1, +e.target.value || 75)); e.target.value = settings.threshold;
+  if (!data.sample) saveState(); render();
+});
+$("deadline").addEventListener("change", e => { settings.deadline = e.target.value; render(); });
+
+const saved = store.get("cert:state");
+show(SAMPLE_TSV, { sample: true });
+if (saved?.link) { $("linkInput").value = saved.link; loadLink(saved.link); }
+else if (saved?.text) { try { show(saved.text); } catch {} }
+</script>
+</body>
+</html>
