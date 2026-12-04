@@ -27,7 +27,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--f-body); padding-inline: 16px; padding-block: max(40px, env(safe-area-inset-top)) 80px; -webkit-font-smoothing: antialiased; }
-main { max-width: 920px; margin: 0 auto; display: grid; gap: 44px; }
+main { max-width: 960px; margin: 0 auto; display: grid; gap: 32px; }
 h1 { font-size: 15px; font-weight: 600; margin: 0; }
 h2 { font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
 p { margin: 0; }
@@ -73,7 +73,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .settings input[type="number"] { width: 3.2em; text-align: right; }
 
 .block { display: grid; gap: 4px; }
-.block-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 8px; }
+.block-head { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 4px; }
 .item { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 12px 0; border-top: 1px solid var(--faint); align-items: start; }
 .item .title { min-width: 0; }
 .item .meta { font-size: 12.5px; color: var(--muted); }
@@ -94,24 +94,23 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .st.partial, .st.upcoming { color: var(--warn); }
 .st.missed, .st.missing { color: var(--bad); }
 .st.skip { color: var(--muted); }
-.tbl { overflow-x: auto; margin-inline: -4px; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th { text-align: left; font-size: 11px; font-weight: 500; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
-td { padding: 9px 10px; border-bottom: 1px solid var(--faint); vertical-align: top; }
-tbody tr:not(.grp):hover td { background: color-mix(in srgb, var(--faint) 45%, transparent); }
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.3; }
+th, td { border: 1px solid var(--faint); padding: 3px 6px; vertical-align: middle; }
+th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); background: color-mix(in srgb, var(--faint) 55%, transparent); white-space: nowrap; }
+tbody tr:not(.grp):hover td { background: color-mix(in srgb, var(--faint) 35%, transparent); }
 td.name { min-width: 200px; }
-td.date { white-space: nowrap; color: var(--muted); font-size: 13px; }
-td.raw { color: var(--muted); font-size: 13px; min-width: 110px; }
-td.how { color: var(--muted); font-size: 13px; min-width: 200px; }
+td.date { white-space: nowrap; color: var(--muted); }
+td.raw, td.how { color: var(--muted); }
 .num { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.stc { white-space: nowrap; }
-.ctl { text-align: right; white-space: nowrap; }
-.ov { display: inline-flex; gap: 6px; align-items: center; }
-.ov select { border: 0; background: none; color: var(--muted); font-size: 12.5px; cursor: pointer; padding: 0; }
-.ov select:hover { color: var(--ink); }
-.ov input { width: 4.5em; border: 0; border-bottom: 1px solid var(--faint); background: transparent; font-size: 12.5px; text-align: right; }
-tr.grp td { padding: 20px 10px 6px; font-size: 12px; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--faint); background: none; }
-tr.grp td.num { font-size: 12px; }
+tr.grp td { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: color-mix(in srgb, var(--faint) 30%, transparent); }
+.cell-in { width: 4.2em; border: 1px solid transparent; background: transparent; text-align: right; font: inherit; font-family: var(--f-mono); padding: 0 2px; border-radius: 3px; }
+.cell-in:hover { border-color: var(--faint); }
+.cell-sel { border: 1px solid transparent; background: transparent; font: inherit; font-weight: 500; padding: 0; border-radius: 3px; cursor: pointer; max-width: 14em; }
+.cell-sel:hover { border-color: var(--faint); }
+.cell-sel option { color: var(--ink); background: var(--bg); font-weight: 400; }
+.edited { background: color-mix(in srgb, var(--warn) 14%, transparent); }
 .foot { font-size: 12.5px; color: var(--muted); display: grid; gap: 6px; }
 @media (max-width: 460px) { .score { gap: 18px; } }
 </style>
@@ -144,6 +143,7 @@ tr.grp td.num { font-size: 12px; }
     </div>
     <p class="verdict" id="verdict"></p>
     <div class="settings">
+      <span id="edits"></span>
       <label>Порог <input id="threshold" type="number" min="1" max="100" value="75">%</label>
       <label>Успеть к <input id="deadline" type="date"></label>
     </div>
@@ -154,8 +154,8 @@ tr.grp td.num { font-size: 12px; }
   <section class="block" id="all"></section>
 
   <footer class="foot">
-    <p>Метка «был» значит, что в таблице у этого занятия есть отметка (оплата «Наличные», «Счет» или «Отработано»). Если что-то сделано, но в таблице не отмечено, поменяйте отметку справа от пункта. Если пункт не из вашей программы (например, занятие было до вашего прихода в группу), выберите «не учитывать».</p>
-    <p>Данные читаются прямо из таблицы и никуда не отправляются. Ваши отметки хранятся только в этом браузере.</p>
+    <p>Метка «был» значит, что в таблице у этого занятия есть отметка (оплата «Наличные», «Счет» или «Отработано»). Если в таблице внесено не всё, исправьте прямо здесь: впишите часы в колонку «Есть» или поменяйте «Статус». Исправленные клетки подсвечены. Если пункт не из вашей программы (например, занятие было до вашего прихода в группу), выберите «не учитывать».</p>
+    <p>Данные читаются прямо из таблицы и никуда не отправляются. Ваши правки хранятся только в этом браузере и не меняют саму таблицу группы.</p>
   </footer>
 </main>
 
@@ -302,6 +302,7 @@ const TODAY = new Date(); TODAY.setHours(0, 0, 0, 0);
 function evaluate(item, ov) {
   const h = item.hours || 0;
   if (ov && ov.state === "skip") return { state: "skip", got: 0, frac: 0 };
+  if (ov && ov.state === "missed") return { state: "missed", got: 0, frac: 0 };
   if (ov && ov.state === "done") return { state: "done", got: h, frac: 1 };
   if (ov && ov.state === "partial") {
     const got = Math.min(+ov.hours || 0, h);
@@ -365,26 +366,42 @@ function metric(id, pctId, noteId, got, total, unit) {
   return pct;
 }
 
-function overrideControl(r) {
+function setOverride(r, ov) {
+  if (ov) overrides[r.it.key] = ov; else delete overrides[r.it.key];
+  saveOverrides(); render();
+}
+
+function gotInput(r) {
+  if (!r.it.hours) return "";
+  const edited = overrides[r.it.key] && overrides[r.it.key].state !== "skip";
+  const inp = el("input", { type: "number", min: "0", max: String(r.it.hours), step: "0.5", id: "got-" + hashKey(r.it.key),
+    class: "cell-in" + (edited ? " edited" : ""), "aria-label": "Сколько часов есть: " + r.it.name });
+  inp.value = r.ev.state === "skip" ? "" : fmt(r.ev.got).replace(",", ".");
+  inp.addEventListener("change", () => {
+    const v = Math.max(0, Math.min(+inp.value || 0, r.it.hours));
+    const auto = evaluate(r.it, null);
+    if (v === auto.got && auto.state !== "missed") return setOverride(r, null);
+    setOverride(r, v >= r.it.hours ? { state: "done" } : { state: "partial", hours: v });
+  });
+  return inp;
+}
+
+function statusSelect(r) {
   const ov = overrides[r.it.key];
-  const id = hashKey(r.it.key);
-  const sel = el("select", { id: "ov-" + id, "aria-label": "Отметка: " + r.it.name },
-    el("option", { value: "" }, "как в таблице"),
-    el("option", { value: "done" }, "сделано"),
+  const auto = evaluate(r.it, null);
+  const sel = el("select", { id: "st-" + hashKey(r.it.key), class: "cell-sel st " + r.ev.state + (ov ? " edited" : ""), "aria-label": "Статус: " + r.it.name },
+    el("option", { value: "" }, (ov ? "как в таблице: " : "") + STATE_WORD[auto.state]({ it: r.it, ev: auto })),
+    el("option", { value: "done" }, r.it.dateStr ? "был" : "сделано"),
+    el("option", { value: "missed" }, r.it.dateStr ? "не был" : "не сделано"),
     r.it.hours ? el("option", { value: "partial" }, "частично…") : null,
     el("option", { value: "skip" }, "не учитывать"));
   sel.value = ov ? ov.state : "";
-  const hin = el("input", { type: "number", min: "0", step: "0.5", id: "ovh-" + id, "aria-label": "Сколько часов есть", placeholder: "часов" });
-  hin.value = ov && ov.state === "partial" ? ov.hours : "";
-  hin.hidden = !(ov && ov.state === "partial");
   sel.addEventListener("change", () => {
-    if (!sel.value) delete overrides[r.it.key];
-    else overrides[r.it.key] = sel.value === "partial" ? { state: "partial", hours: +hin.value || 0 } : { state: sel.value };
-    saveOverrides(); render();
-    if (sel.value === "partial") $("ovh-" + id)?.focus();
+    if (!sel.value) return setOverride(r, null);
+    if (sel.value === "partial") { setOverride(r, { state: "partial", hours: r.ev.got < r.it.hours ? r.ev.got : 0 }); document.getElementById("got-" + hashKey(r.it.key))?.select(); return; }
+    setOverride(r, { state: sel.value });
   });
-  hin.addEventListener("change", () => { overrides[r.it.key] = { state: "partial", hours: +hin.value || 0 }; saveOverrides(); render(); });
-  return [sel, hin];
+  return sel;
 }
 
 function table(cols, groups) {
@@ -413,6 +430,8 @@ function render() {
   else v = `Порог ${t}% пока не пройден.`;
   if (needH > 0 && c.schedH > 0) v += needH <= c.schedH ? " Хватит, если прийти на занятия по расписанию." : ` Занятия по расписанию дадут ${fmt(c.schedH)} ч, остальные ${fmt(needH - c.schedH)} ч нужно добрать.`;
   $("verdict").textContent = v;
+  const nEdits = Object.keys(overrides).length;
+  $("edits").replaceChildren(...(nEdits ? [`Ваших правок: ${nEdits} · `, (() => { const b = el("button", { class: "textbtn", type: "button" }, "сбросить к таблице"); b.addEventListener("click", () => { overrides = {}; saveOverrides(); render(); }); return b; })()] : ["Клетки «Есть» и «Статус» можно править"]));
 
   const deadline = settings.deadline ? new Date(settings.deadline + "T00:00:00") : null;
   const weeks = deadline ? (deadline - TODAY) / (7 * 864e5) : 0;
@@ -422,17 +441,17 @@ function render() {
     ["по расписанию", open.filter(r => r.ev.state === "upcoming").sort((a, b) => a.it.start - b.it.start),
       () => "прийти на занятие"],
     ["набрать часы", open.filter(r => !r.it.dateStr && r.it.hours).sort((a, b) => left(b) - left(a)),
-      r => `есть ${fmt(r.ev.got)} из ${fmt(r.it.hours)}` + (weeks > 0 ? ` · ~${fmt(left(r) / weeks)} ч/нед до ${fmtDate(deadline)}` : "")],
+      r => (weeks > 0 ? `~${fmt(left(r) / weeks)} ч/нед до ${fmtDate(deadline)}` : "набрать часы")],
     ["пропущено", open.filter(r => r.it.dateStr && r.ev.state !== "upcoming").sort((a, b) => a.it.start - b.it.start),
-      r => el("span", {}, el("span", { class: "st missed" }, r.ev.state === "missed" ? "не был" : "нет отметки"), " · отработать или «не учитывать»")],
+      () => "отработать, или поставить «был» / «не учитывать»"],
     ["сдать", open.filter(r => !r.it.dateStr && !r.it.hours), r => "письменная работа"]
   ];
-  const stateCell = r => el("span", { class: "st " + r.ev.state }, STATE_WORD[r.ev.state](r));
   const H = h => h ? fmt(h) : "";
   const name = { label: "Пункт", cls: "name", cell: r => r.it.name };
   const date = { label: "Дата", cls: "date", cell: r => r.it.dateStr };
   const hours = { label: "Часов", cls: "num", cell: r => H(r.it.hours) };
-  const mark = { label: "Отметка", cls: "ctl", cell: r => el("span", { class: "ov" }, overrideControl(r)) };
+  const got = { label: "Есть, ч", cls: "num", cell: gotInput };
+  const status = { label: "Статус", cls: "stc", cell: statusSelect };
 
   const todo = $("todo");
   const totalLeft = open.reduce((s, r) => s + left(r), 0);
@@ -441,8 +460,8 @@ function render() {
   else todo.append(table([
     name, date,
     { label: "Не хватает", cls: "num", cell: r => H(left(r)) },
-    { label: "Как закрыть", cls: "how", cell: r => r.how },
-    mark
+    got, status,
+    { label: "Как закрыть", cls: "how", cell: r => r.how }
   ], groups.map(([title, list, how]) => ({
     title, right: (() => { const s = list.reduce((a, r) => a + left(r), 0); return s ? fmt(s) + " ч" : ""; })(),
     rows: list.map(r => Object.assign(r, { how: how(r) }))
@@ -452,10 +471,8 @@ function render() {
   all.replaceChildren(el("div", { class: "block-head" }, el("h2", {}, "Все пункты"), el("span", { class: "mono muted" }, fmt(c.gotH) + " из " + fmt(c.totalH) + " ч")));
   all.append(table([
     name, date, hours,
-    { label: "Есть", cls: "num", cell: r => r.it.hours ? fmt(r.ev.got) : "" },
-    { label: "Статус", cls: "stc", cell: stateCell },
-    { label: "В таблице", cls: "raw", cell: r => overrides[r.it.key] ? "вручную" : r.it.status },
-    mark
+    got, status,
+    { label: "В таблице", cls: "raw", cell: r => r.it.status }
   ], [...new Set(c.rows.map(r => r.it.section))].map(sec => {
     const rs = c.rows.filter(r => r.it.section === sec);
     const cnt = rs.filter(r => r.ev.state !== "skip");
