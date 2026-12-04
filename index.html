@@ -27,7 +27,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--f-body); padding-inline: 16px; padding-block: max(40px, env(safe-area-inset-top)) 80px; -webkit-font-smoothing: antialiased; }
-main { max-width: 640px; margin: 0 auto; display: grid; gap: 44px; }
+main { max-width: 920px; margin: 0 auto; display: grid; gap: 44px; }
 h1 { font-size: 15px; font-weight: 600; margin: 0; }
 h2 { font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
 p { margin: 0; }
@@ -94,6 +94,24 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .st.partial, .st.upcoming { color: var(--warn); }
 .st.missed, .st.missing { color: var(--bad); }
 .st.skip { color: var(--muted); }
+.tbl { overflow-x: auto; margin-inline: -4px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-size: 11px; font-weight: 500; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
+td { padding: 9px 10px; border-bottom: 1px solid var(--faint); vertical-align: top; }
+tbody tr:not(.grp):hover td { background: color-mix(in srgb, var(--faint) 45%, transparent); }
+td.name { min-width: 200px; }
+td.date { white-space: nowrap; color: var(--muted); font-size: 13px; }
+td.raw { color: var(--muted); font-size: 13px; min-width: 110px; }
+td.how { color: var(--muted); font-size: 13px; min-width: 200px; }
+.num { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.stc { white-space: nowrap; }
+.ctl { text-align: right; white-space: nowrap; }
+.ov { display: inline-flex; gap: 6px; align-items: center; }
+.ov select { border: 0; background: none; color: var(--muted); font-size: 12.5px; cursor: pointer; padding: 0; }
+.ov select:hover { color: var(--ink); }
+.ov input { width: 4.5em; border: 0; border-bottom: 1px solid var(--faint); background: transparent; font-size: 12.5px; text-align: right; }
+tr.grp td { padding: 20px 10px 6px; font-size: 12px; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--faint); background: none; }
+tr.grp td.num { font-size: 12px; }
 .foot { font-size: 12.5px; color: var(--muted); display: grid; gap: 6px; }
 @media (max-width: 460px) { .score { gap: 18px; } }
 </style>
@@ -369,10 +387,15 @@ function overrideControl(r) {
   return [sel, hin];
 }
 
-function itemRow(r, metaParts, rightText) {
-  return el("div", { class: "item" },
-    el("div", { class: "title" }, el("div", {}, r.it.name), el("div", { class: "meta" }, metaParts)),
-    el("div", { class: "side" }, rightText ? el("span", { class: "h" }, rightText) : null, overrideControl(r)));
+function table(cols, groups) {
+  const head = el("tr", {}, cols.map(c => el("th", { class: c.cls || "" }, c.label)));
+  const body = [];
+  for (const g of groups) {
+    if (!g.rows.length) continue;
+    if (g.title) body.push(el("tr", { class: "grp" }, el("td", { colspan: cols.length - 1 }, g.title), el("td", { class: "num" }, g.right || "")));
+    for (const r of g.rows) body.push(el("tr", {}, cols.map(c => el("td", { class: c.cls || "" }, c.cell(r)))));
+  }
+  return el("div", { class: "tbl" }, el("table", {}, el("thead", {}, head), el("tbody", {}, body)));
 }
 
 function render() {
@@ -396,39 +419,50 @@ function render() {
   const left = r => (r.it.hours || 0) - r.ev.got;
   const open = c.rows.filter(r => !["done", "skip"].includes(r.ev.state));
   const groups = [
-    ["По расписанию", open.filter(r => r.ev.state === "upcoming").sort((a, b) => a.it.start - b.it.start),
-      r => [r.it.dateStr], r => r.it.hours ? fmt(r.it.hours) + " ч" : ""],
-    ["Набрать часы", open.filter(r => !r.it.dateStr && r.it.hours).sort((a, b) => left(b) - left(a)),
-      r => [`есть ${fmt(r.ev.got)} из ${fmt(r.it.hours)}`, weeks > 0 ? ` · ~${fmt(left(r) / weeks)} ч в неделю до ${fmtDate(deadline)}` : ""],
-      r => "−" + fmt(left(r)) + " ч"],
-    ["Пропущено", open.filter(r => r.it.dateStr && r.ev.state !== "upcoming").sort((a, b) => a.it.start - b.it.start),
-      r => [r.it.dateStr + " · ", el("span", { class: "bad" }, r.ev.state === "missed" ? "не было" : "нет отметки")],
-      r => r.it.hours ? fmt(r.it.hours) + " ч" : ""],
-    ["Сдать", open.filter(r => !r.it.dateStr && !r.it.hours), r => [r.it.section.toLowerCase()], () => ""]
+    ["по расписанию", open.filter(r => r.ev.state === "upcoming").sort((a, b) => a.it.start - b.it.start),
+      () => "прийти на занятие"],
+    ["набрать часы", open.filter(r => !r.it.dateStr && r.it.hours).sort((a, b) => left(b) - left(a)),
+      r => `есть ${fmt(r.ev.got)} из ${fmt(r.it.hours)}` + (weeks > 0 ? ` · ~${fmt(left(r) / weeks)} ч/нед до ${fmtDate(deadline)}` : "")],
+    ["пропущено", open.filter(r => r.it.dateStr && r.ev.state !== "upcoming").sort((a, b) => a.it.start - b.it.start),
+      r => el("span", {}, el("span", { class: "st missed" }, r.ev.state === "missed" ? "не был" : "нет отметки"), " · отработать или «не учитывать»")],
+    ["сдать", open.filter(r => !r.it.dateStr && !r.it.hours), r => "письменная работа"]
   ];
+  const stateCell = r => el("span", { class: "st " + r.ev.state }, STATE_WORD[r.ev.state](r));
+  const H = h => h ? fmt(h) : "";
+  const name = { label: "Пункт", cls: "name", cell: r => r.it.name };
+  const date = { label: "Дата", cls: "date", cell: r => r.it.dateStr };
+  const hours = { label: "Часов", cls: "num", cell: r => H(r.it.hours) };
+  const mark = { label: "Отметка", cls: "ctl", cell: r => el("span", { class: "ov" }, overrideControl(r)) };
+
   const todo = $("todo");
   const totalLeft = open.reduce((s, r) => s + left(r), 0);
   todo.replaceChildren(el("div", { class: "block-head" }, el("h2", {}, "Чего не хватает"), el("span", { class: "mono muted" }, totalLeft ? fmt(totalLeft) + " ч" : "")));
   if (!open.length) todo.append(el("p", { class: "muted" }, "Ничего. Вся программа закрыта."));
-  for (const [title, list, meta, right] of groups) {
-    if (!list.length) continue;
-    todo.append(el("div", { class: "sub" }, title));
-    list.forEach(r => todo.append(itemRow(r, meta(r), right(r))));
-  }
+  else todo.append(table([
+    name, date,
+    { label: "Не хватает", cls: "num", cell: r => H(left(r)) },
+    { label: "Как закрыть", cls: "how", cell: r => r.how },
+    mark
+  ], groups.map(([title, list, how]) => ({
+    title, right: (() => { const s = list.reduce((a, r) => a + left(r), 0); return s ? fmt(s) + " ч" : ""; })(),
+    rows: list.map(r => Object.assign(r, { how: how(r) }))
+  }))));
 
   const all = $("all");
   all.replaceChildren(el("div", { class: "block-head" }, el("h2", {}, "Все пункты"), el("span", { class: "mono muted" }, fmt(c.gotH) + " из " + fmt(c.totalH) + " ч")));
-  for (const sec of [...new Set(c.rows.map(r => r.it.section))]) {
+  all.append(table([
+    name, date, hours,
+    { label: "Есть", cls: "num", cell: r => r.it.hours ? fmt(r.ev.got) : "" },
+    { label: "Статус", cls: "stc", cell: stateCell },
+    { label: "В таблице", cls: "raw", cell: r => overrides[r.it.key] ? "вручную" : r.it.status },
+    mark
+  ], [...new Set(c.rows.map(r => r.it.section))].map(sec => {
     const rs = c.rows.filter(r => r.it.section === sec);
     const cnt = rs.filter(r => r.ev.state !== "skip");
     const tot = cnt.reduce((s, r) => s + (r.it.hours || 0), 0), got = cnt.reduce((s, r) => s + r.ev.got, 0);
     const doneN = cnt.filter(r => r.ev.state === "done").length;
-    all.append(el("div", { class: "sec" }, el("span", {}, sec.toLowerCase()), el("span", { class: "mono" }, `${doneN}/${cnt.length}` + (tot ? ` · ${fmt(got)}/${fmt(tot)} ч` : ""))));
-    rs.forEach(r => all.append(itemRow(r, [
-      el("span", { class: "st " + r.ev.state }, STATE_WORD[r.ev.state](r)),
-      [r.it.dateStr, overrides[r.it.key] ? "отмечено вручную" : r.it.status ? "в таблице: " + r.it.status : ""].filter(Boolean).map(x => " · " + x).join("")
-    ], r.it.hours ? fmt(r.it.hours) + " ч" : "")));
-  }
+    return { title: sec.toLowerCase(), right: `${doneN}/${cnt.length}` + (tot ? ` · ${fmt(got)}/${fmt(tot)} ч` : ""), rows: rs };
+  })));
 }
 
 function saveOverrides() { if (!data.sample) store.set("cert:ov:" + data.person, overrides); }
